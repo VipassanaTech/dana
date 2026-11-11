@@ -1,6 +1,7 @@
 <?php
 // Help page: Students from DIPI (the nightly DIPI student sync, domain-dana students-dipi.inc + course-dipi.inc).
-// Simple English, no technical details. Checked against the live sync code (8b922e0) on 2026-11-02.
+// Simple English, no technical details. Checked against the live sync code (8b922e0) on 2026-11-02;
+// 'already-in-dana' updated 2026-11-11 for the same-person search (domain-dana sync-same-person).
 return array(
   'title' => 'Students from DIPI',
   'summary' => 'How the students of your courses come into Dana from DIPI, and what to do when a student is missing.',
@@ -56,8 +57,15 @@ return array(
       'rights' => array(),
       'body' => '<ul>'
         . '<li>A student comes in only once for a course. If you correct the details later, for example the PAN, your correction stays.</li>'
-        . '<li>Dana may find a donor with exactly the same name, mobile, email, pin code, country, state and city. '
-        . 'If so, it uses that donor and puts the donor on the new course. Then:'
+        . '<li>Dana looks for the student among the donors already in Dana:'
+        . '<ul>'
+        . '<li>First, a donor with exactly the same name, mobile, email, pin code, country, state and city.</li>'
+        . '<li>If there is none, a donor with the same name and the same mobile number or ID number. '
+        . 'Other details, like the email or the city, may be different. '
+        . 'The name may have its words in another order, or a title like Shri or Smt.</li>'
+        . '<li>If several donors fit, Dana uses the one on the latest course.</li>'
+        . '</ul>'
+        . 'If Dana finds the donor, it uses that donor and puts the donor on the new course. Then:'
         . '<ul>'
         . '<li><b>The donor already gave this financial year (from 1 April):</b> Dana only puts the donor on the course. '
         . 'The details stay as they are, because this year\'s receipts and 10BD use them. '
@@ -66,8 +74,13 @@ return array(
         . 'It keeps the ID already in Dana when DIPI has no ID. '
         . 'It also keeps a PAN already in Dana when DIPI has a different number.</li>'
         . '</ul></li>'
-        . '<li>If any of the seven details is different, for example a new mobile number, Dana adds a new donor. '
-        . 'The same person may then show twice in {tab:donors}. On the donation form, choose the course first, then the student.</li>'
+        . '<li>If Dana finds no donor, it adds a new donor. '
+        . 'A mobile or ID number that is clearly not real, like 0000000000 or 1234567890, is never used to find a donor. '
+        . 'Neither is a number that many donors share, like the centre\'s phone.</li>'
+        . '<li>Donors with the same name and mobile but different PANs, or other IDs of the same kind, are different people. '
+        . 'Dana does not mix them up.</li>'
+        . '<li>The same person may still show twice in {tab:donors}, for example with a new mobile number and no ID. '
+        . 'On the donation form, choose the course first, then the student.</li>'
         . '<li>If a student sits two courses close together, for example two 1-day courses a week apart, Dana keeps the student on the later course.</li>'
         . '</ul>',
     ),
