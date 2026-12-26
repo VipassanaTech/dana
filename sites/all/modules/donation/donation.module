@@ -3318,6 +3318,20 @@ function download_donor_master($params)
 	}
 }
 
+// Report Excel: an address typed on several lines becomes one line ("line 1, line 2"), so Excel shows all of it.
+// Only line breaks are touched (\r and \n are never part of a multi-byte UTF-8 character).
+function donation_xls_address($s)
+{
+	$parts = array();
+	foreach (preg_split('/[\r\n]+/', (string) $s) as $p)
+	{
+		$p = trim(rtrim(trim($p), ','));
+		if ($p !== '')
+			$parts[] = $p;
+	}
+	return implode(', ', $parts);
+}
+
 function donation_report_xls()
 {
 	require_once(drupal_get_path('module','donation')."/Classes/PHPExcel.php");
@@ -3385,6 +3399,7 @@ function donation_report_xls()
 	//drupal_set_message($q);
 
 	$xls = new PHPExcel();
+	$xls->getDefaultStyle()->getAlignment()->setVertical(PHPExcel_Style_Alignment::VERTICAL_TOP);   // rows with a long address are taller
 	$xls->setActiveSheetIndex(0);
 	$xls->getActiveSheet()->setTitle('New Sheet');
    	$filename = "Donation-Report-".$start."-to-".$end.".xls";
@@ -3437,10 +3452,18 @@ function donation_report_xls()
 			$totals['Bank Transfer'][$row['Currency']] += $row['Bank Transfer'];
 			*/
 
+			// Address: one line, wrapped in its 50-wide column; the row is made tall enough (about 45 characters per line).
+			$row['Address'] = donation_xls_address($row['Address']);
+			$addr_lines = (int) ceil(drupal_strlen($row['Address']) / 45);
+			if ($addr_lines > 1)
+				$xls->getActiveSheet()->getRowDimension($line)->setRowHeight(15 * $addr_lines);
+
 			$vals = array_values($row);
 			$xls->getActiveSheet()->fromArray($vals,NULL, 'A'.$line);
 			$line++;
 		}
+		if ($line > 2)
+			$xls->getActiveSheet()->getStyle('D2:D'.($line - 1))->getAlignment()->setWrapText(true);
 		$row = array();
 		$grand_total = array();
 		foreach( $headers as $v )
@@ -3482,7 +3505,7 @@ function donation_report_xls()
 	$xls->getActiveSheet()->getColumnDimension('B')->setWidth(9);
 	$xls->getActiveSheet()->getColumnDimension('C')->setWidth(20);
 	//$xls->getActiveSheet()->getColumnDimension('D')->setWidth(10);
-	$xls->getActiveSheet()->getColumnDimension('D')->setWidth(20);
+	$xls->getActiveSheet()->getColumnDimension('D')->setWidth(50);   // Address (wrapped, see above)
 	$xls->getActiveSheet()->getColumnDimension('E')->setWidth(12);
 	$xls->getActiveSheet()->getColumnDimension('F')->setWidth(12);
 	$xls->getActiveSheet()->getColumnDimension('G')->setWidth(8);

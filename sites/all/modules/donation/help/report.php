@@ -83,6 +83,7 @@ return array(
         . '</ol>'
         . '<p>The link shows only when the report found donations.</p> '
         . '<p>The file is made from the dates and the other boxes of your report. It also has the city, state and PIN code of each donor. The totals are at the end.</p> '
+        . '<p>The full address of each donor is shown. An address typed on several lines is shown on one line, with commas between the lines.</p> '
         . '<p class="note">Cancelled donations are never in the Excel file.</p> ',
     ),
     array(
