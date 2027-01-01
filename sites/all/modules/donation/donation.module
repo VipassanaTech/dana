@@ -897,66 +897,29 @@ function dana_course_type($course)
 	return (string) db_query('SELECT c_type FROM dh_course WHERE c_id = :c', array(':c' => (int) $course))->fetchField();
 }
 
-function _get_donors( $name )
+function _get_donors( $name = '' )
 {
-	$course = '';
-	if ( isset($_REQUEST['course']))
-		$course = $_REQUEST['course'];
-	$matches = array();
-  	$query = db_select('dh_donor', 'd');
-  	$query->condition('d.d_deleted', 0);
-        $course_type = '';
-        if ( $course > 0)
-           $course_type = dana_course_type($course);
-
-  	// Select rows that match the string
-  	if ( ($course > 0) && ($course_type <> '1 Day Course')  ) //in_array($course_type, array('10-day', '3-day', 'Executives', '2-day'))
-  	{
-	  	$return = $query
-	    	->fields('d', array('d_name', 'd_id'))
-	    	->condition('d.d_name', '%' . db_like($name) . '%', 'LIKE')
-	    	->condition('d.d_course', $course , '=')
-	    	->range(0, 10)
-	    	->orderBy('d_name', 'ASC')
-	    	->execute();	
-  	}
-	else if ( $course > 0 )
+	// Donation page (it sends "course", and the typed text as "term"): any part of the name, the mobile, the email
+	// or the ID, best matches first; this course's students first but not only them (2027-01-01, donor.inc).
+	if (isset($_REQUEST['course']))
 	{
-	  	$return = $query
-	    	->fields('d', array('d_name', 'd_id'))
-	    	->condition('d.d_name', '%' . db_like($name) . '%', 'LIKE')
-	    	->range(0, 10)
-	    	->orderBy('d_name', 'ASC')
-	    	->execute();  		
+		$term = isset($_GET['term']) ? (string) $_GET['term'] : (string) $name;
+		drupal_json_output(donation_donor_search($term, $_REQUEST['course']));
+		exit(0);
 	}
-	else
-	  	$return = $query
-	    	->fields('d', array('d_name', 'd_contact', 'd_id'))
-	    	->condition('d.d_name', '%' . db_like($name) . '%', 'LIKE')
-	    	->range(0, 10)
-	    	->orderBy('d_name', 'ASC')
-	    	->execute();  		
-  
-  	$single = array();
-  	// add matches to $matches  
-  	foreach ($return as $row) 
-  	{
-	    	//$matches[] = array('label' => check_plain($row->d_name), 'value' => $row->d_id);
-	    	if (property_exists($row, 'd_contact'))
-	    		$matches[] = array('label' => $row->d_name.' - '.$row->d_contact, 'value' => $row->d_id);
-	    	else	
-	    		$matches[] = array('label' => $row->d_name, 'value' => $row->d_id);;
-
-	    	$single[$row->d_name] = $row->d_name;
-	    	//$single[] = array('label' => $row->d_name, 'value' => $row->d_id);;
-  	}
-  	
-  	// return for JS
-  	if ( !isset($_REQUEST['course']))
-  		drupal_json_output($single);
-  	else
-  		drupal_json_output($matches);
-  	exit(0);
+	// Donation report, Donor Name filter: names only, as before.
+	$return = db_select('dh_donor', 'd')
+		->fields('d', array('d_name', 'd_contact', 'd_id'))
+		->condition('d.d_deleted', 0)
+		->condition('d.d_name', '%' . db_like($name) . '%', 'LIKE')
+		->range(0, 10)
+		->orderBy('d_name', 'ASC')
+		->execute();
+	$single = array();
+	foreach ($return as $row)
+		$single[$row->d_name] = $row->d_name;
+	drupal_json_output($single);
+	exit(0);
 }
 
 
@@ -1409,10 +1372,11 @@ function donation_main_form($form, &$form_state, $edit_data = array())
 			$("#edit-d-name").autocomplete({
 				source: function( request, response ) {
 			        $.ajax({
-			          url: "/autocomplete/get-donors/" + request.term,
+			          url: "/autocomplete/get-donors",
 			          dataType: "json",
 			          data: {
-			            course: $("#edit-d-course").val()
+			            course: $("#edit-d-course").val() || "0",
+			            term: request.term
 			          },
 			          success: function( data ) {
 			            response( data );
@@ -1422,7 +1386,7 @@ function donation_main_form($form, &$form_state, $edit_data = array())
       			minLength: 2,
       			select: function( event, ui ) {
       				event.preventDefault();
-      				$(this).val(ui.item.label.split(" - ")[0]);
+      				$(this).val(ui.item.name !== undefined ? ui.item.name : ui.item.label.split(" - ")[0]);
       				get_donor_details(ui.item.value);
 		        },
 		        focus: function( event ) {
@@ -1660,6 +1624,14 @@ function donation_main_form_validate($form, &$form_state)
 	if ($case['case'] === 'donor' && ctype_digit($name) && in_array('name', $keep, TRUE))
 	{
 		form_set_error('d_name', t('The donor name looks like a donor number. Please pick the donor again.'));
+		return;
+	}
+	// The Donor Name box also finds donors by mobile, email or ID (2027-01-01): a NEW donor's name must be a name,
+	// not a number, an email address or a PAN that was typed to search and then not picked from the list.
+	if ($case['case'] === 'new' && $name !== ''
+		&& (!preg_match('/\pL/u', $name) || strpos($name, '@') !== FALSE || preg_match('/^[A-Za-z]{5}\d{4}[A-Za-z]$/', $name)))
+	{
+		form_set_error('d_name', t('"@n" is not a name. To find a donor by mobile, email or ID, pick them from the list. For a new donor, type the name.', array('@n' => $name)));
 		return;
 	}
 	$plan = array('case' => $case['case'], 'fy' => $fy, 'cur' => $cur, 'date' => $date, 'groups' => array(), 'scope' => '');

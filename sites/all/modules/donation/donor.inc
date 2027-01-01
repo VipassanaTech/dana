@@ -38,6 +38,104 @@ function donor_id_load($id)
 }
 
 /**
+ * Donation page, Donor Name box: find a donor by any part of the name, the mobile, the email or the ID (2027-01-01).
+ * What was typed decides where to look:
+ *  - only digits (with or without +, spaces, dashes, brackets), at least 4: the mobile and the ID number
+ *  - contains @: the email
+ *  - one word with letters and digits (PAN, passport, ...): the ID number and the email
+ *  - otherwise: every word somewhere in the name, in any order; a single word also looks in the email
+ * Best first: an exact mobile / ID / email / whole name; then this course's students; then names starting with
+ * the text; then a name word starting with it; then the rest; then whoever gave most recently; then A-Z.
+ * Removed donors never show. Each line: name - mobile - city - "<ID type> ending 1234" (never the whole ID).
+ * Returns rows for jQuery UI: array('label' => ..., 'value' => donor id, 'name' => donor name).
+ */
+function donation_donor_search($term, $course = 0, $limit = 20)
+{
+	$t = trim(preg_replace('/\s+/u', ' ', (string) $term));
+	if (drupal_strlen($t) < 2)
+		return array();
+	$course = ctype_digit((string) $course) ? (int) $course : 0;
+	$contact = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(d.d_contact, ' ', ''), '-', ''), '+', ''), '(', ''), ')', '')";
+	$idno = "UPPER(REPLACE(REPLACE(REPLACE(d.d_id_no, ' ', ''), '-', ''), '.', ''))";
+	$digits = preg_replace('/\D/', '', $t);
+	$compact = drupal_strtoupper(preg_replace('/[\s.\-]/u', '', $t));
+	$args = array();
+	$rank = '0';
+	if (preg_match('/^[\d\s+\-()]+$/', $t))                                   // mobile or ID number
+	{
+		if (strlen($digits) < 4)
+			return array();
+		$mob = (strlen($digits) > 10 && substr($digits, 0, 2) === '91') ? substr($digits, 2) : $digits;   // +91 98765 43210
+		$where = "($contact LIKE :mob OR $idno LIKE :idd)";
+		$exact = "($contact IN (:mx1, :mx2, :mx3) OR $idno = :idx)";
+		$args += array(':mob' => '%' . db_like($mob) . '%', ':idd' => '%' . db_like($digits) . '%',
+			':mx1' => $mob, ':mx2' => '91' . $mob, ':mx3' => '0' . $mob, ':idx' => $digits);
+	}
+	elseif (strpos($t, '@') !== FALSE)                                        // email
+	{
+		$where = "d.d_email LIKE :em";
+		$exact = "d.d_email = :emx";
+		$args += array(':em' => '%' . db_like($t) . '%', ':emx' => $t);
+	}
+	elseif (strlen($compact) >= 4 && preg_match('/^[A-Z0-9]+$/', $compact) && preg_match('/\d/', $compact) && preg_match('/[A-Z]/', $compact))
+	{                                                                         // PAN, passport, other ID (or an email's start)
+		$where = "($idno LIKE :idl OR d.d_email LIKE :em)";
+		$exact = "$idno = :idx";
+		$args += array(':idl' => '%' . db_like($compact) . '%', ':em' => '%' . db_like($t) . '%', ':idx' => $compact);
+	}
+	else                                                                      // name words, any order
+	{
+		$words = array_slice(array_filter(explode(' ', $t), 'strlen'), 0, 6);
+		$w = array();
+		foreach ($words as $i => $word)
+		{
+			$w[] = "d.d_name LIKE :w$i";
+			$args[":w$i"] = '%' . db_like($word) . '%';
+		}
+		$where = '(' . implode(' AND ', $w) . ')';
+		if (count($words) == 1)
+		{
+			$where = "($where OR d.d_email LIKE :em)";
+			$args[':em'] = '%' . db_like($t) . '%';
+		}
+		$exact = "d.d_name = :nx";
+		$rank = "CASE WHEN d.d_name LIKE :px THEN 1 WHEN (d.d_name LIKE :ws1 OR d.d_name LIKE :ws2) THEN 2 ELSE 3 END";
+		$args += array(':nx' => $t, ':px' => db_like($t) . '%', ':ws1' => db_like($words[0]) . '%', ':ws2' => '% ' . db_like($words[0]) . '%');
+	}
+	$in_course = '0';
+	if ($course > 0)
+	{
+		$in_course = '(d.d_course = :course)';
+		$args[':course'] = $course;
+	}
+	// d_deleted + 0: read the table straight through. With the (d_deleted, d_name) index MySQL fetched nearly every row
+	// one by one: 0.33 s instead of 0.11 s at the biggest centre (121k donors, 2027-01-01).
+	$q = "SELECT d.d_id, d.d_name, d.d_contact, d.d_id_no, d.d_id_type, ci.c_city,
+			$exact AS is_exact, $in_course AS in_course, $rank AS name_rank,
+			(SELECT MAX(x.d_date) FROM dh_donation x WHERE x.d_donor = d.d_id AND x.d_deleted = '0') AS last_gift
+		FROM dh_donor d
+		LEFT JOIN dh_city ci ON ci.c_id = d.d_city
+		WHERE d.d_deleted + 0 = 0 AND $where
+		ORDER BY is_exact DESC, in_course DESC, name_rank ASC, last_gift DESC, d.d_name ASC
+		LIMIT " . (int) $limit;
+	$types = db_query('SELECT it_code, it_name FROM dh_id_types')->fetchAllKeyed();   // 7 rows; a join here was slow
+	$out = array();
+	foreach (db_query($q, $args) as $r)
+	{
+		$parts = array($r->d_name);
+		if (trim((string) $r->d_contact) !== '')
+			$parts[] = trim($r->d_contact);
+		if (trim((string) $r->c_city) !== '')
+			$parts[] = trim($r->c_city);
+		$id = preg_replace('/[\s.\-]/', '', (string) $r->d_id_no);
+		if (strlen($id) >= 6)
+			$parts[] = (!empty($types[$r->d_id_type]) ? $types[$r->d_id_type] : t('ID')) . ' ' . t('ending') . ' ' . substr($id, -4);
+		$out[] = array('label' => implode(' - ', $parts), 'value' => (int) $r->d_id, 'name' => $r->d_name);
+	}
+	return $out;
+}
+
+/**
  * Donor listing page: search form + paged results table.
  */
 function donor_list()

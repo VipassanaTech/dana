@@ -13,13 +13,14 @@ return array(
         . '{img:donation-form}'
         . '<ol>'
         . '<li>Check <b class="ui">Select Course</b>. Choose <b class="ui">Non Course</b> if the donation is not for a course.</li>'
-        . '<li>Type at least 2 letters of the name in <b class="ui">Donor Name</b>.</li>'
-        . '<li>A list of matching donors opens. With <b class="ui">Non Course</b>, each name also shows the contact number.</li>'
+        . '<li>In <b class="ui">Donor Name</b>, type what you know about the donor: any part of the name (at least 2 letters, the words in any order), '
+        . 'the mobile number (at least 4 digits), the email, or the ID number (PAN, Aadhaar, passport and others).</li>'
+        . '<li>A list of up to 20 matching donors opens, the best matches first. Each line shows the name, mobile, city and the last 4 characters of the ID.</li>'
         . '<li>Click the right donor. Dana fills in all the donor details.</li>'
         . '<li>Check the details with the donor. Correct them if needed.</li>'
         . '</ol>'
-        . '<p class="note">When a course is chosen, the list may show only the students of that course. '
-        . 'To search all donors, choose <b class="ui">Non Course</b>. How students come in: {help:dipi-students}.</p> '
+        . '<p class="note">When a course is chosen, the students of that course come first in the list. Other donors follow. '
+        . 'How students come in: {help:dipi-students}.</p> '
         . '<p>To start again, clear the <b class="ui">Donor Name</b> box. '
         . 'Dana then also empties the contact, email, ID No and address boxes.</p> ',
     ),
@@ -41,6 +42,7 @@ return array(
         . 'If you type an email address, it must be a correct address.</p> '
         . '<p class="note">If you type a name but do not pick it from the list, Dana adds a new donor. '
         . 'A donor who is already in Dana is then added a second time.</p> '
+        . '<p>A new donor\'s name must be a name. Dana does not take a mobile number, an email address or a PAN as the name.</p> '
         . '<p>Pressing Enter moves you to the next box. It does not save the form.</p> ',
     ),
     array(
